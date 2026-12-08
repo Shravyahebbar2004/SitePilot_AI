@@ -23,7 +23,7 @@ class Settings(BaseSettings):
 
     # Gemini API (Milestone 2+)
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3-flash-preview"
+    gemini_model: str = "gemini-3.1-flash-lite"
 
     @field_validator("database_url", mode="before")
     @classmethod

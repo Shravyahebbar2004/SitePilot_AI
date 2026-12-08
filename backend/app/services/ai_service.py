@@ -12,11 +12,12 @@ from app.core.config import get_settings
 from app.schemas.analysis import AIExtractionResult, AnalysisMetadata
 
 PROMPT_VERSION = "v1.1.0"
-FALLBACK_MODELS = (
-    "gemini-3-flash-preview",
-    "gemini-3.5-flash-lite",
+FAST_PRIMARY_MODELS = (
     "gemini-3.1-flash-lite",
+    "gemini-3.1-flash-lite-preview",
+    "gemini-3.5-flash-lite",
 )
+SLOW_PREVIEW_MODELS = {"gemini-3-flash-preview"}
 
 SYSTEM_INSTRUCTION = """You are Right Click AI, a structured website discovery copilot for Team Right Click.
 Your task is to analyze ONE informal client website request and return strictly structured JSON.
@@ -171,13 +172,17 @@ class AIServiceAdapter:
             },
         }
 
-        models_to_try: list[str] = [self.model]
-        for fallback in FALLBACK_MODELS:
-            if fallback not in models_to_try:
-                models_to_try.append(fallback)
+        models_to_try: list[str] = []
+        if self.model and self.model not in SLOW_PREVIEW_MODELS:
+            models_to_try.append(self.model)
+        for fast_model in FAST_PRIMARY_MODELS:
+            if fast_model not in models_to_try:
+                models_to_try.append(fast_model)
+        if self.model and self.model not in models_to_try:
+            models_to_try.append(self.model)
 
         last_error: AIProviderError | None = None
-        async with httpx.AsyncClient(timeout=25.0) as client:
+        async with httpx.AsyncClient(timeout=12.0) as client:
             for idx, model_name in enumerate(models_to_try):
                 endpoint = (
                     f"https://generativelanguage.googleapis.com/v1beta/models/"
