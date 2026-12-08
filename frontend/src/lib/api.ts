@@ -16,9 +16,17 @@ import type {
   RequirementUpdatePayload,
 } from '../types/project';
 
-const API_BASE_URL =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') ||
-  'http://localhost:8000';
+function resolveApiBaseUrl(raw?: string): string {
+  const cleaned = (raw || '').trim().replace(/\/+$/, '');
+  if (!cleaned) return 'http://localhost:8001';
+  if (/^https?:\/\//i.test(cleaned)) return cleaned;
+  if (cleaned.startsWith('localhost') || cleaned.startsWith('127.0.0.1')) {
+    return `http://${cleaned}`;
+  }
+  return `https://${cleaned}`;
+}
+
+const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL as string | undefined);
 
 async function requestJson<T>(
   path: string,
@@ -59,7 +67,7 @@ async function requestJson<T>(
 
   if (!contentType.includes('application/json')) {
     throw new Error(
-      'Unable to reach the SitePilot AI backend API. Check that VITE_API_BASE_URL points to your live backend URL.'
+      `Backend API at ${API_BASE_URL} returned HTML instead of JSON. Verify VITE_API_BASE_URL points to your Backend Vercel URL and disable Deployment Protection on the backend project.`
     );
   }
 
