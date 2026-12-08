@@ -32,7 +32,7 @@ interface BriefEditorProps {
   exporting: boolean;
   onGenerateBrief: () => Promise<void>;
   onSaveBrief: (payload: BriefUpdatePayload) => Promise<void>;
-  onExportPdf: () => Promise<void>;
+  onExportBrief: (format: 'pdf' | 'markdown') => Promise<void>;
 }
 
 const APPROVAL_META: Record<
@@ -70,7 +70,7 @@ export function BriefEditor({
   exporting,
   onGenerateBrief,
   onSaveBrief,
-  onExportPdf,
+  onExportBrief,
 }: BriefEditorProps) {
   const latest = briefState?.latest_brief ?? null;
   const versions = briefState?.versions ?? [];
@@ -244,7 +244,7 @@ export function BriefEditor({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
-              Screen 4 • Editable Website Project Brief
+              Screen 4 • Website Project Brief &amp; Deliverables Checklist
             </span>
             <span className="rounded bg-slate-200 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800">
               v{latest.version} ({versions.length} revision{versions.length === 1 ? '' : 's'})
@@ -584,14 +584,24 @@ export function BriefEditor({
 
           <button
             type="button"
-            onClick={() => void onExportPdf()}
+            onClick={() => void onExportBrief('markdown')}
+            disabled={exporting}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+            Export Markdown
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void onExportBrief('pdf')}
             disabled={exporting}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F1E3A] px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
           >
             {exporting ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                Exporting PDF...
+                Exporting...
               </>
             ) : (
               <>

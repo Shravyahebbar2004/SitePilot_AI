@@ -7,6 +7,7 @@ import {
   FileText,
   HelpCircle,
   Loader2,
+  Plus,
   Quote,
   RefreshCw,
   ShieldAlert,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import type {
   AnalysisResponse,
+  RequirementCreatePayload,
   RequirementRecord,
   RequirementStatus,
   RequirementUpdatePayload,
@@ -28,11 +30,14 @@ interface AnalysisDashboardProps {
   analyzing: boolean;
   error: string | null;
   onRunAnalysis: () => void;
+  onCreateRequirement: (payload: RequirementCreatePayload) => Promise<RequirementRecord>;
   onUpdateRequirement: (
     requirementId: string,
     payload: RequirementUpdatePayload
   ) => Promise<RequirementRecord>;
 }
+
+type DomainFilter = 'all' | 'functional' | 'technical' | 'design_content' | 'business_timeline';
 
 const STATUS_LABELS: Record<RequirementStatus, string> = {
   confirmed: 'Confirmed',
@@ -42,13 +47,52 @@ const STATUS_LABELS: Record<RequirementStatus, string> = {
   flagged_review: 'Flagged for review',
 };
 
-function HighlightedSourceText({
-  text,
-  quotes,
-}: {
-  text: string;
-  quotes: string[];
-}) {
+const DOMAIN_OPTIONS: { key: DomainFilter; label: string }[] = [
+  { key: 'all', label: 'All Domains' },
+  { key: 'functional', label: 'Functional Deliverables' },
+  { key: 'technical', label: 'Technical Constraints' },
+  { key: 'design_content', label: 'Design & Content' },
+  { key: 'business_timeline', label: 'Business & Timeline' },
+];
+
+function formatDomainLabel(category: string): string {
+  switch (category) {
+    case 'functional':
+    case 'feature':
+    case 'page':
+      return 'Functional';
+    case 'technical':
+    case 'constraint':
+      return 'Technical';
+    case 'design_content':
+    case 'content':
+      return 'Design & Content';
+    case 'business_timeline':
+    case 'objective':
+    case 'audience':
+    case 'date':
+    case 'responsibility':
+    case 'decision':
+      return 'Business & Timeline';
+    default:
+      return category;
+  }
+}
+
+function matchesDomain(category: string, filter: DomainFilter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'functional') return ['functional', 'feature', 'page'].includes(category);
+  if (filter === 'technical') return ['technical', 'constraint'].includes(category);
+  if (filter === 'design_content') return ['design_content', 'content'].includes(category);
+  if (filter === 'business_timeline') {
+    return ['business_timeline', 'objective', 'audience', 'date', 'responsibility', 'decision'].includes(
+      category
+    );
+  }
+  return true;
+}
+
+function HighlightedSourceText({ text, quotes }: { text: string; quotes: string[] }) {
   const segments = useMemo(() => {
     const validQuotes = quotes
       .map((q) => q.trim())
@@ -110,8 +154,10 @@ export function AnalysisDashboard({
   analyzing,
   error,
   onRunAnalysis,
+  onCreateRequirement,
   onUpdateRequirement,
 }: AnalysisDashboardProps) {
+  const [domainFilter, setDomainFilter] = useState<DomainFilter>('all');
   const [selectedReqId, setSelectedReqId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [editStatus, setEditStatus] = useState<RequirementStatus>('confirmed');
@@ -121,7 +167,21 @@ export function AnalysisDashboard({
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
-  const requirements = analysis?.requirements ?? [];
+  // Manual requirement addition state (Section 15 risk mitigation)
+  const [addingManual, setAddingManual] = useState(false);
+  const [manualItem, setManualItem] = useState('');
+  const [manualDomain, setManualDomain] = useState<RequirementCreatePayload['category']>('functional');
+  const [manualStatus, setManualStatus] = useState<RequirementStatus>('missing');
+  const [manualPriority, setManualPriority] = useState<'high' | 'medium' | 'low'>('medium');
+  const [manualExplanation, setManualExplanation] = useState('');
+  const [manualSourceNote, setManualSourceNote] = useState('');
+  const [savingManual, setSavingManual] = useState(false);
+
+  const allRequirements = analysis?.requirements ?? [];
+  const requirements = useMemo(
+    () => allRequirements.filter((r) => matchesDomain(r.category, domainFilter)),
+    [allRequirements, domainFilter]
+  );
   const warnings = analysis?.validation_warnings ?? [];
 
   const selectedReq = useMemo(
@@ -158,6 +218,22 @@ export function AnalysisDashboard({
     setEditing(true);
   };
 
+  const handleQuickOverride = async (req: RequirementRecord, nextStatus: RequirementStatus) => {
+    if (req.status === nextStatus) return;
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      await onUpdateRequirement(req.requirement_id, {
+        status: nextStatus,
+        review_note: `One-click human override: changed status from ${req.status} to ${nextStatus}.`,
+      });
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Unable to apply override.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   const handleSaveEdit = async (event: FormEvent) => {
     event.preventDefault();
     if (!selectedReq) return;
@@ -176,6 +252,32 @@ export function AnalysisDashboard({
       setEditError(err instanceof Error ? err.message : 'Unable to save human review.');
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const handleCreateManual = async (event: FormEvent) => {
+    event.preventDefault();
+    if (manualItem.trim().length < 2 || manualExplanation.trim().length < 2) return;
+    setSavingManual(true);
+    setEditError(null);
+    try {
+      const created = await onCreateRequirement({
+        item: manualItem.trim(),
+        category: manualDomain,
+        status: manualStatus,
+        priority: manualPriority,
+        explanation: manualExplanation.trim(),
+        source_note: manualSourceNote.trim() || undefined,
+      });
+      setSelectedReqId(created.requirement_id);
+      setAddingManual(false);
+      setManualItem('');
+      setManualExplanation('');
+      setManualSourceNote('');
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Unable to add manual requirement.');
+    } finally {
+      setSavingManual(false);
     }
   };
 
@@ -200,19 +302,19 @@ export function AnalysisDashboard({
           <PriorityPill priority={req.priority} />
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px]">
-          <span className="rounded bg-white/80 px-1.5 py-0.5 font-medium text-slate-600 border border-slate-200">
-            {req.category}
+          <span className="rounded border border-slate-200 bg-white/80 px-1.5 py-0.5 font-medium text-slate-600">
+            {formatDomainLabel(req.category)}
           </span>
           {verifiedCount > 0 && (
             <span className="inline-flex items-center gap-0.5 rounded bg-emerald-100/80 px-1.5 py-0.5 font-medium text-emerald-800">
               <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-              Verified quote
+              Verified
             </span>
           )}
           {unverifiedCount > 0 && (
             <span className="inline-flex items-center gap-0.5 rounded bg-orange-100 px-1.5 py-0.5 font-medium text-orange-800">
               <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-              Unverified
+              Quarantined
             </span>
           )}
           {req.status === 'missing' && (
@@ -241,42 +343,157 @@ export function AnalysisDashboard({
         <HighlightedSourceText text={originalRequest} quotes={highlightedQuotes} />
       </div>
 
-      {/* Screen 2 Header + Analyze Action */}
+      {/* Screen 2 Header + Actions */}
       <div className="border-t border-slate-200 pt-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
-              Screen 2 • Requirement Analysis Dashboard
+              Screen 2 • Requirement Analysis &amp; Assumption Guard Workspace
             </span>
             <h4 className="mt-1 text-base font-bold text-slate-900">
-              Auditable Requirements &amp; Assumption Guard
+              Four-Way Classification &amp; Domain Breakdown
             </h4>
           </div>
 
-          <button
-            type="button"
-            onClick={onRunAnalysis}
-            disabled={analyzing}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {analyzing ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                Running AI + Assumption Guard...
-              </>
-            ) : requirements.length > 0 ? (
-              <>
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                Re-run analysis
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                Analyse request
-              </>
-            )}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAddingManual((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Add requirement
+            </button>
+
+            <button
+              type="button"
+              onClick={onRunAnalysis}
+              disabled={analyzing}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {analyzing ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  Running AI + Assumption Guard...
+                </>
+              ) : allRequirements.length > 0 ? (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Re-run analysis
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  Analyse request
+                </>
+              )}
+            </button>
+          </div>
         </div>
+
+        {/* Manual Requirement Addition Form (Section 15: allow manual requirement additions) */}
+        {addingManual && (
+          <form
+            onSubmit={handleCreateManual}
+            className="mt-4 space-y-3 rounded-xl border border-blue-200 bg-blue-50/40 p-4"
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold text-slate-900">
+                Add Manual Requirement (logged as human_review)
+              </p>
+              <button
+                type="button"
+                onClick={() => setAddingManual(false)}
+                className="text-slate-500 hover:text-slate-800"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input
+                type="text"
+                required
+                minLength={2}
+                value={manualItem}
+                onChange={(e) => setManualItem(e.target.value)}
+                placeholder="Requirement title (e.g., WhatsApp enquiry button)"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900"
+              />
+              <select
+                aria-label="Requirement domain"
+                value={manualDomain}
+                onChange={(e) =>
+                  setManualDomain(e.target.value as RequirementCreatePayload['category'])
+                }
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+              >
+                <option value="functional">Functional Deliverables</option>
+                <option value="technical">Non-Functional &amp; Technical Constraints</option>
+                <option value="design_content">Design &amp; Content Preferences</option>
+                <option value="business_timeline">Business Context &amp; Timeline</option>
+              </select>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <select
+                aria-label="Initial classification status"
+                value={manualStatus}
+                onChange={(e) => setManualStatus(e.target.value as RequirementStatus)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+              >
+                <option value="missing">Missing</option>
+                <option value="ambiguous">Ambiguous</option>
+                <option value="confirmed">Confirmed (human verified)</option>
+                <option value="potential_conflict">Potential conflict</option>
+              </select>
+              <select
+                aria-label="Requirement priority"
+                value={manualPriority}
+                onChange={(e) => setManualPriority(e.target.value as 'high' | 'medium' | 'low')}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+              >
+                <option value="high">High priority</option>
+                <option value="medium">Medium priority</option>
+                <option value="low">Low priority</option>
+              </select>
+            </div>
+
+            <textarea
+              required
+              rows={2}
+              value={manualExplanation}
+              onChange={(e) => setManualExplanation(e.target.value)}
+              placeholder="Explanation / scoping rationale..."
+              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900"
+            />
+
+            <input
+              type="text"
+              value={manualSourceNote}
+              onChange={(e) => setManualSourceNote(e.target.value)}
+              placeholder="Optional evidence note (e.g., Mentioned during discovery call)"
+              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900"
+            />
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAddingManual(false)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingManual}
+                className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {savingManual ? 'Adding...' : 'Save manual requirement'}
+              </button>
+            </div>
+          </form>
+        )}
 
         {error && (
           <div
@@ -306,18 +523,39 @@ export function AnalysisDashboard({
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             Loading validated requirements...
           </div>
-        ) : requirements.length === 0 ? (
+        ) : allRequirements.length === 0 ? (
           <div className="mt-4 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
             <Sparkles className="mx-auto h-6 w-6 text-slate-400" aria-hidden="true" />
             <p className="mt-2 text-sm font-medium text-slate-800">No analysis run yet</p>
             <p className="mt-1 text-xs text-slate-500">
-              Click <strong>Analyse request</strong> to extract requirements, verify every source
-              quote with Assumption Guard, and surface context-aware missing decisions.
+              Click <strong>Analyse request</strong> to extract requirements across all 4 domains,
+              verify every quote with Assumption Guard, and surface context-aware missing decisions.
             </p>
           </div>
         ) : (
           <div className="mt-4 space-y-4">
-            {/* Assumption Guard Banner (Warnings returned separately per Section 9.2) */}
+            {/* Four Requirement Domains Filter Bar */}
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by requirement domain">
+              {DOMAIN_OPTIONS.map((opt) => {
+                const count = allRequirements.filter((r) => matchesDomain(r.category, opt.key)).length;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setDomainFilter(opt.key)}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                      domainFilter === opt.key
+                        ? 'bg-[#0F1E3A] text-white'
+                        : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {opt.label} ({count})
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Assumption Guard Banner */}
             {warnings.length > 0 ? (
               <div
                 role="alert"
@@ -325,7 +563,7 @@ export function AnalysisDashboard({
               >
                 <div className="flex items-center gap-2 font-semibold text-orange-900">
                   <ShieldAlert className="h-4 w-4 shrink-0 text-orange-600" aria-hidden="true" />
-                  Assumption Guard flagged {warnings.length} unsupported item
+                  Assumption Guard quarantined {warnings.length} unsupported item
                   {warnings.length === 1 ? '' : 's'} (blocked from Confirmed scope)
                 </div>
                 <ul className="mt-2 list-disc space-y-1 pl-5 text-orange-900">
@@ -333,7 +571,10 @@ export function AnalysisDashboard({
                     <li key={`${w.code}-${idx}`}>
                       <button
                         type="button"
-                        onClick={() => w.requirement_id && setSelectedReqId(w.requirement_id)}
+                        onClick={() => {
+                          setDomainFilter('all');
+                          if (w.requirement_id) setSelectedReqId(w.requirement_id);
+                        }}
                         className="text-left underline decoration-orange-400 underline-offset-2 hover:text-orange-950"
                       >
                         {w.message}
@@ -346,7 +587,7 @@ export function AnalysisDashboard({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                  Assumption Guard passed: all Confirmed &amp; Ambiguous quotes verified against
+                  Assumption Guard passed: all Confirmed &amp; Ambiguous quotes verified verbatim in
                   source text.
                 </span>
                 {analysis?.metadata && (
@@ -358,12 +599,12 @@ export function AnalysisDashboard({
               </div>
             )}
 
-            {/* Separate Flagged List for Potential Conflicts (Wireframe 10.2 & Section 8.3) */}
+            {/* Separate Flagged List for Potential Conflicts */}
             {conflictItems.length > 0 && (
               <div className="rounded-xl border border-purple-200 bg-purple-50/60 p-4">
                 <div className="mb-2.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-purple-900">
                   <AlertTriangle className="h-4 w-4 text-purple-700" aria-hidden="true" />
-                  Potential Conflicts Requiring Reconciliation ({conflictItems.length})
+                  Potential Conflicts Requiring Human Reconciliation ({conflictItems.length})
                 </div>
                 <div className="space-y-2">
                   {conflictItems.map((req) =>
@@ -373,12 +614,12 @@ export function AnalysisDashboard({
               </div>
             )}
 
-            {/* Flagged by Assumption Guard Section */}
+            {/* Quarantined by Assumption Guard Section */}
             {flaggedItems.length > 0 && (
               <div className="rounded-xl border border-orange-200 bg-orange-50/50 p-4">
                 <div className="mb-2.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-orange-900">
                   <ShieldAlert className="h-4 w-4 text-orange-700" aria-hidden="true" />
-                  Flagged for Human Review ({flaggedItems.length})
+                  Quarantined by Assumption Guard ({flaggedItems.length})
                 </div>
                 <div className="space-y-2">
                   {flaggedItems.map((req) =>
@@ -388,9 +629,8 @@ export function AnalysisDashboard({
               </div>
             )}
 
-            {/* Wireframe 10.2 Three-Column Board: CONFIRMED | AMBIGUOUS | MISSING */}
+            {/* Three-Column Board: CONFIRMED | AMBIGUOUS | MISSING */}
             <div className="grid gap-3 md:grid-cols-3">
-              {/* Confirmed Column */}
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
                 <div className="mb-2.5 flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-emerald-900">
@@ -404,7 +644,7 @@ export function AnalysisDashboard({
                 <div className="space-y-2">
                   {confirmedItems.length === 0 ? (
                     <p className="py-3 text-center text-xs text-slate-500">
-                      No verified confirmed items yet.
+                      No verified confirmed items in this filter.
                     </p>
                   ) : (
                     confirmedItems.map((req) =>
@@ -414,7 +654,6 @@ export function AnalysisDashboard({
                 </div>
               </div>
 
-              {/* Ambiguous Column */}
               <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3">
                 <div className="mb-2.5 flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-amber-900">
@@ -428,7 +667,7 @@ export function AnalysisDashboard({
                 <div className="space-y-2">
                   {ambiguousItems.length === 0 ? (
                     <p className="py-3 text-center text-xs text-slate-500">
-                      No ambiguous wording flagged.
+                      No ambiguous wording in this filter.
                     </p>
                   ) : (
                     ambiguousItems.map((req) =>
@@ -438,7 +677,6 @@ export function AnalysisDashboard({
                 </div>
               </div>
 
-              {/* Missing Column */}
               <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-3">
                 <div className="mb-2.5 flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-rose-900">
@@ -452,7 +690,7 @@ export function AnalysisDashboard({
                 <div className="space-y-2">
                   {missingItems.length === 0 ? (
                     <p className="py-3 text-center text-xs text-slate-500">
-                      No missing decisions detected.
+                      No missing decisions in this filter.
                     </p>
                   ) : (
                     missingItems.map((req) =>
@@ -463,17 +701,20 @@ export function AnalysisDashboard({
               </div>
             </div>
 
-            {/* Wireframe 10.2 Evidence Inspector & Inline Human Review Bar */}
+            {/* Evidence & Guard Inspector + One-Click Human Override Controls */}
             {selectedReq && (
               <div className="rounded-xl border border-slate-300 bg-slate-50 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                        Evidence Inspector
+                        Evidence &amp; Guard Inspector
                       </span>
                       <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-800">
                         {STATUS_LABELS[selectedReq.status]}
+                      </span>
+                      <span className="rounded bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 border border-slate-200">
+                        {formatDomainLabel(selectedReq.category)}
                       </span>
                       <PriorityPill priority={selectedReq.priority} />
                     </div>
@@ -487,7 +728,7 @@ export function AnalysisDashboard({
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
                     >
                       <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Human review / edit
+                      Edit details
                     </button>
                   ) : (
                     <button
@@ -501,8 +742,39 @@ export function AnalysisDashboard({
                   )}
                 </div>
 
+                {/* One-click human override controls (Section 15) */}
+                {!editing && (
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-3">
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      One-click override:
+                    </span>
+                    {(
+                      [
+                        ['confirmed', 'Confirm'],
+                        ['ambiguous', 'Mark Ambiguous'],
+                        ['missing', 'Mark Missing'],
+                        ['potential_conflict', 'Flag Conflict'],
+                      ] as [RequirementStatus, string][]
+                    ).map(([statusKey, btnLabel]) => (
+                      <button
+                        key={statusKey}
+                        type="button"
+                        disabled={savingEdit || selectedReq.status === statusKey}
+                        onClick={() => void handleQuickOverride(selectedReq, statusKey)}
+                        className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                          selectedReq.status === statusKey
+                            ? 'border-blue-300 bg-blue-100 text-blue-900'
+                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-50'
+                        }`}
+                      >
+                        {btnLabel}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 {selectedReq.explanation && !editing && (
-                  <p className="mt-2 text-xs leading-relaxed text-slate-700">
+                  <p className="mt-2.5 text-xs leading-relaxed text-slate-700">
                     <strong className="text-slate-900">Explanation:</strong>{' '}
                     {selectedReq.explanation}
                   </p>
@@ -538,7 +810,7 @@ export function AnalysisDashboard({
                               : 'bg-orange-200 text-orange-900'
                           }`}
                         >
-                          {ev.is_verified ? 'Verified in source' : 'Not found in source'}
+                          {ev.is_verified ? 'Verified in source' : 'Quarantined'}
                         </span>
                       </div>
                     ))
@@ -556,7 +828,7 @@ export function AnalysisDashboard({
                     className="mt-4 space-y-3 rounded-lg border border-blue-200 bg-white p-3.5"
                   >
                     <p className="text-xs font-semibold text-slate-900">
-                      Right Click Human Review (logged in evidence history)
+                      Team Right Click Human Review (logged in evidence history)
                     </p>
 
                     {editError && (
@@ -631,7 +903,9 @@ export function AnalysisDashboard({
                         className="block text-[11px] font-medium text-slate-700"
                       >
                         Reviewer audit note{' '}
-                        <span className="font-normal text-slate-400">(recorded as human_review evidence)</span>
+                        <span className="font-normal text-slate-400">
+                          (recorded as human_review evidence)
+                        </span>
                       </label>
                       <input
                         id="review-note"

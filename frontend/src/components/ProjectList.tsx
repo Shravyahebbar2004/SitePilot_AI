@@ -15,6 +15,7 @@ import type {
   ProjectRecord,
   QuestionListResponse,
   QuestionUpdatePayload,
+  RequirementCreatePayload,
   RequirementRecord,
   RequirementUpdatePayload,
 } from '../types/project';
@@ -43,6 +44,10 @@ interface ProjectListProps {
   analysisError: string | null;
   onSelectProject: (project: ProjectRecord) => void;
   onRunAnalysis: (projectId: string) => void;
+  onCreateRequirement: (
+    projectId: string,
+    payload: RequirementCreatePayload
+  ) => Promise<RequirementRecord>;
   onUpdateRequirement: (
     projectId: string,
     requirementId: string,
@@ -58,7 +63,7 @@ interface ProjectListProps {
   onRegenerateQuestions: (projectId: string) => Promise<void>;
   onGenerateBrief: (projectId: string) => Promise<void>;
   onSaveBrief: (projectId: string, payload: BriefUpdatePayload) => Promise<void>;
-  onExportPdf: (projectId: string) => Promise<void>;
+  onExportBrief: (projectId: string, format: 'pdf' | 'markdown') => Promise<void>;
   onDeleteProject: (projectId: string) => Promise<void>;
   onRefresh: () => void;
 }
@@ -90,6 +95,7 @@ export function ProjectList({
   analysisError,
   onSelectProject,
   onRunAnalysis,
+  onCreateRequirement,
   onUpdateRequirement,
   onSaveAnswer,
   onUpdateQuestion,
@@ -97,7 +103,7 @@ export function ProjectList({
   onRegenerateQuestions,
   onGenerateBrief,
   onSaveBrief,
-  onExportPdf,
+  onExportBrief,
   onDeleteProject,
   onRefresh,
 }: ProjectListProps) {
@@ -348,6 +354,9 @@ export function ProjectList({
                     analyzing={analyzing}
                     error={analysisError}
                     onRunAnalysis={() => onRunAnalysis(selectedProject.project_id)}
+                    onCreateRequirement={(payload) =>
+                      onCreateRequirement(selectedProject.project_id, payload)
+                    }
                     onUpdateRequirement={(reqId, payload) =>
                       onUpdateRequirement(selectedProject.project_id, reqId, payload)
                     }
@@ -377,7 +386,7 @@ export function ProjectList({
                     exporting={exportingPdf}
                     onGenerateBrief={() => onGenerateBrief(selectedProject.project_id)}
                     onSaveBrief={(payload) => onSaveBrief(selectedProject.project_id, payload)}
-                    onExportPdf={() => onExportPdf(selectedProject.project_id)}
+                    onExportBrief={(format) => onExportBrief(selectedProject.project_id, format)}
                   />
                 )}
               </div>

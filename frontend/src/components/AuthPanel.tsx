@@ -83,7 +83,7 @@ export function AuthPanel({ initialMode = 'signin', onBack }: AuthPanelProps) {
             Right Click Team Workspace
           </div>
           <h1 className="text-xl font-bold text-slate-900">
-            {mode === 'signin' ? 'Log in to SitePilot AI' : 'Create a team account'}
+            {mode === 'signin' ? 'Log in to Right Click AI' : 'Create a Team Right Click account'}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             Project records are protected by Supabase Authentication and Row Level Security.

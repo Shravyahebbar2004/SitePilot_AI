@@ -101,6 +101,15 @@ export interface AnalysisResponse {
   metadata: AnalysisMetadata | null;
 }
 
+export interface RequirementCreatePayload {
+  item: string;
+  category: 'functional' | 'technical' | 'design_content' | 'business_timeline';
+  status: RequirementStatus;
+  explanation: string;
+  priority: 'high' | 'medium' | 'low';
+  source_note?: string;
+}
+
 export interface RequirementUpdatePayload {
   item?: string;
   category?: string;

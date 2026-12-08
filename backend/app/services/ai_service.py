@@ -11,14 +11,14 @@ from pydantic import ValidationError
 from app.core.config import get_settings
 from app.schemas.analysis import AIExtractionResult, AnalysisMetadata
 
-PROMPT_VERSION = "v1.0.0"
+PROMPT_VERSION = "v1.1.0"
 FALLBACK_MODELS = (
     "gemini-3-flash-preview",
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
 )
 
-SYSTEM_INSTRUCTION = """You are SitePilot AI, a structured website discovery analyst for Right Click (a website development service).
+SYSTEM_INSTRUCTION = """You are Right Click AI, a structured website discovery copilot for Team Right Click.
 Your task is to analyze ONE informal client website request and return strictly structured JSON.
 
 SECURITY & INTEGRITY RULES:
@@ -29,15 +29,19 @@ SECURITY & INTEGRITY RULES:
 5. For "potential_conflict", include BOTH verbatim statements: the first in "evidence_quote" and the second in "conflicting_quote". Do NOT silently pick one over the other.
 6. For "missing" items, set "evidence_quote" to null and "conflicting_quote" to null, and explain why the decision was not provided.
 
+FOUR REQUIREMENT DOMAINS (use one of these exact category keys):
+- "functional": Functional Deliverables (pages, product display, ordering/checkout, bookings, contact channels, forms).
+- "technical": Non-Functional & Technical Constraints (access/visibility rules, mobile responsiveness, integrations, hosting, security, performance).
+- "design_content": Design & Content Preferences (visual aesthetic like "modern", branding, photography, text copy, menu/catalogue content).
+- "business_timeline": Business Context & Timeline (business domain, target audience, primary objective, launch dates, ownership/responsibilities, payment/delivery commercial rules).
+
 FOUR-WAY CLASSIFICATION DEFINITIONS:
 - "confirmed": Explicitly stated by the client in <CLIENT_REQUEST>, backed by an exact verbatim phrase.
-- "ambiguous": Wording exists in <CLIENT_REQUEST>, but can mean more than one thing (for example "modern", "simple", "ASAP", "contact us", or "display products" without clarifying catalogue-only vs online checkout).
-- "missing": A relevant website scoping decision was NOT provided (e.g., pages list, payment method, delivery options, content/photo ownership, timeline/deadline, or booking rules when relevant).
-- "potential_conflict": Two statements in <CLIENT_REQUEST> appear inconsistent and need human reconciliation (e.g., "only members can view" and "all pages must be public").
+- "ambiguous": Wording exists in <CLIENT_REQUEST>, but its operational or technical meaning has multiple interpretations (e.g., "modern", "simple", "ASAP", "contact us", or "display products" without clarifying catalogue-only vs online checkout).
+- "missing": A relevant website scoping decision was NOT supplied anywhere in <CLIENT_REQUEST>.
+- "potential_conflict": Two statements in <CLIENT_REQUEST> appear inconsistent and require human reconciliation (e.g., "only members can view" alongside "all pages are public").
 
-EXTRACTION SCOPE:
-Extract candidate items across categories: objective, audience, page, feature, content, constraint, date, responsibility, decision, general.
-Be accurate and concise: do NOT ask for or mark as "missing" details that the client already clearly provided.
+Be accurate and concise: do NOT mark as "missing" details that the client already clearly provided.
 """
 
 GEMINI_RESPONSE_SCHEMA: dict[str, Any] = {
@@ -64,16 +68,10 @@ GEMINI_RESPONSE_SCHEMA: dict[str, Any] = {
                     "category": {
                         "type": "STRING",
                         "enum": [
-                            "objective",
-                            "audience",
-                            "page",
-                            "feature",
-                            "content",
-                            "constraint",
-                            "date",
-                            "responsibility",
-                            "decision",
-                            "general",
+                            "functional",
+                            "technical",
+                            "design_content",
+                            "business_timeline",
                         ],
                     },
                     "status": {

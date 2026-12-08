@@ -32,7 +32,17 @@ HIGH_IMPACT_KEYWORDS = (
     "conflict",
 )
 
-MEDIUM_IMPACT_CATEGORIES = {"feature", "page", "decision", "responsibility", "content"}
+MEDIUM_IMPACT_CATEGORIES = {
+    "functional",
+    "technical",
+    "design_content",
+    "business_timeline",
+    "feature",
+    "page",
+    "decision",
+    "responsibility",
+    "content",
+}
 
 
 @dataclass

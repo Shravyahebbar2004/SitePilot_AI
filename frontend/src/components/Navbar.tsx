@@ -42,13 +42,13 @@ export function Navbar({
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold tracking-wider uppercase">SitePilot AI</span>
+              <span className="text-sm font-bold tracking-wider uppercase">Right Click AI</span>
               <span className="rounded bg-blue-500/20 px-1.5 py-0.5 text-[11px] font-medium text-blue-200">
-                Right Click
+                Team Right Click
               </span>
             </div>
             <p className="text-xs text-slate-300">
-              Intelligent Website Planning &amp; Client Onboarding
+              Intelligent Website Planning, Requirement Traceability &amp; Client Onboarding
             </p>
           </div>
         </button>

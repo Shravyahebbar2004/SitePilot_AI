@@ -10,7 +10,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_name: str = "SitePilot AI API"
+    app_name: str = "Right Click AI API"
     app_env: str = "development"
     cors_origins: str = "http://localhost:5173"
 

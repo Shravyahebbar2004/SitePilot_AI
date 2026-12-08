@@ -13,6 +13,11 @@ RequirementStatus = Literal[
 ]
 
 RequirementCategory = Literal[
+    "functional",
+    "technical",
+    "design_content",
+    "business_timeline",
+    # Legacy granular categories kept for backward compatibility
     "objective",
     "audience",
     "page",
@@ -24,6 +29,13 @@ RequirementCategory = Literal[
     "decision",
     "general",
 ]
+
+DOMAIN_CATEGORY_LABELS: dict[str, str] = {
+    "functional": "Functional Deliverables",
+    "technical": "Non-Functional & Technical Constraints",
+    "design_content": "Design & Content Preferences",
+    "business_timeline": "Business Context & Timeline",
+}
 
 PriorityLevel = Literal["high", "medium", "low"]
 
@@ -40,12 +52,23 @@ class ExtractedRequirementCandidate(BaseModel):
     """Raw structured requirement candidate produced by the AI intelligence layer."""
 
     item: str = Field(..., min_length=1, max_length=500)
-    category: RequirementCategory = "general"
+    category: RequirementCategory = "functional"
     status: Literal["confirmed", "missing", "ambiguous", "potential_conflict"]
     explanation: str = Field(..., min_length=1, max_length=1000)
     priority: PriorityLevel = "medium"
     evidence_quote: str | None = Field(default=None, max_length=1000)
     conflicting_quote: str | None = Field(default=None, max_length=1000)
+
+
+class RequirementCreateRequest(BaseModel):
+    """Manual requirement addition by a Right Click team member (Section 15)."""
+
+    item: str = Field(..., min_length=2, max_length=500)
+    category: RequirementCategory = "functional"
+    status: RequirementStatus = "missing"
+    explanation: str = Field(..., min_length=2, max_length=1500)
+    priority: PriorityLevel = "medium"
+    source_note: str | None = Field(default=None, max_length=1000)
 
 
 class AIExtractionResult(BaseModel):

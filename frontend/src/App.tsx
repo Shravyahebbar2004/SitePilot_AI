@@ -16,6 +16,7 @@ import type {
   ProjectRecord,
   QuestionListResponse,
   QuestionUpdatePayload,
+  RequirementCreatePayload,
   RequirementRecord,
   RequirementUpdatePayload,
 } from './types/project';
@@ -247,6 +248,19 @@ export function App() {
     }
   };
 
+  const handleCreateRequirement = async (
+    projectId: string,
+    payload: RequirementCreatePayload
+  ): Promise<RequirementRecord> => {
+    if (!session?.access_token) {
+      throw new Error('You must be signed in to add a requirement.');
+    }
+    const created = await api.createRequirement(projectId, payload, session.access_token);
+    await loadProjectRequirements(projectId, session.access_token);
+    setBannerMessage(`Manual requirement added: "${created.item}".`);
+    return created;
+  };
+
   const handleUpdateRequirement = async (
     projectId: string,
     requirementId: string,
@@ -274,9 +288,13 @@ export function App() {
     if (!session?.access_token) return;
     setBannerError(null);
     await api.submitQuestionAnswer(questionId, answerText, session.access_token);
-    await loadProjectQuestions(projectId, session.access_token);
+    // Automatically attach client answer as verified evidence and revalidate (Screen 3 wireframe)
+    const result = await api.reanalyzeProject(projectId, session.access_token);
+    setSelectedAnalysis(result.analysis);
+    setSelectedQuestions(result.questions);
+    syncProjectStatus(projectId, result.analysis.status, result.analysis.project_type);
     setBannerMessage(
-      'Client answer saved to revision history. Click "Revalidate requirements" to attach it as verified evidence.'
+      `Client answer saved and revalidated (${result.updated_requirement_ids.length} requirement updated with traceable evidence).`
     );
   };
 
@@ -363,12 +381,15 @@ export function App() {
     }
   };
 
-  const handleExportPdf = async (projectId: string): Promise<void> => {
+  const handleExportBrief = async (
+    projectId: string,
+    format: 'pdf' | 'markdown'
+  ): Promise<void> => {
     if (!session?.access_token) return;
     setExportingPdf(true);
     setBannerError(null);
     try {
-      const { blob, filename } = await api.exportBriefPdf(projectId, session.access_token);
+      const { blob, filename } = await api.exportBrief(projectId, format, session.access_token);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
@@ -377,9 +398,9 @@ export function App() {
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
-      setBannerMessage(`Exported PDF: ${filename}`);
+      setBannerMessage(`Exported ${format.toUpperCase()}: ${filename}`);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'PDF export failed.');
+      setBannerError(err instanceof Error ? err.message : 'Export failed.');
     } finally {
       setExportingPdf(false);
     }
@@ -485,6 +506,7 @@ export function App() {
             analysisError={analysisError}
             onSelectProject={setSelectedProject}
             onRunAnalysis={(projectId) => void handleRunAnalysis(projectId)}
+            onCreateRequirement={handleCreateRequirement}
             onUpdateRequirement={handleUpdateRequirement}
             onSaveAnswer={handleSaveAnswer}
             onUpdateQuestion={handleUpdateQuestion}
@@ -492,32 +514,34 @@ export function App() {
             onRegenerateQuestions={handleRegenerateQuestions}
             onGenerateBrief={handleGenerateBrief}
             onSaveBrief={handleSaveBrief}
-            onExportPdf={handleExportPdf}
+            onExportBrief={handleExportBrief}
             onDeleteProject={handleDeleteProject}
             onRefresh={() => session.access_token && void fetchProjects(session.access_token)}
           />
         ) : (
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-            <h2 className="text-xl font-bold text-slate-900">About SitePilot AI</h2>
+            <h2 className="text-xl font-bold text-slate-900">About Right Click AI</h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              SitePilot AI is Right Click&apos;s structured discovery assistant. It turns informal
-              client website requests into clear, auditable, development-ready project briefs by
-              separating what the client explicitly stated from what remains ambiguous, missing, or
-              potentially conflicting.
+              Right Click AI is Team Right Click&apos;s structured discovery copilot. It turns
+              informal website inquiries into clear, auditable, development-ready project briefs
+              across four requirement domains — Functional Deliverables, Technical Constraints,
+              Design &amp; Content Preferences, and Business Context &amp; Timeline.
             </p>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <h3 className="text-sm font-semibold text-slate-900">Data Integrity</h3>
+                <h3 className="text-sm font-semibold text-slate-900">Assumption Guard &amp; Data Integrity</h3>
                 <p className="mt-1 text-xs text-slate-600">
-                  Every client&apos;s original request is stored immutably. AI analysis, client
-                  clarification answers, and human-edited briefs are tracked separately.
+                  Every client&apos;s original request is stored immutably. Quoted phrases are
+                  verified verbatim against source text, and ungrounded inferences are quarantined
+                  from Confirmed scope.
                 </p>
               </div>
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <h3 className="text-sm font-semibold text-slate-900">Human Oversight</h3>
+                <h3 className="text-sm font-semibold text-slate-900">Mandatory Human Oversight</h3>
                 <p className="mt-1 text-xs text-slate-600">
-                  AI output is always a draft. Right Click team members verify evidence, resolve
-                  open decisions with the client, and explicitly approve briefs before estimation.
+                  AI output is always a provisional draft. Team Right Click reviews evidence,
+                  resolves open decisions with the client, and explicitly approves briefs prior to
+                  estimation or development.
                 </p>
               </div>
             </div>

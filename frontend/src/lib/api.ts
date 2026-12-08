@@ -12,6 +12,7 @@ import type {
   QuestionRecord,
   QuestionUpdatePayload,
   ReanalyzeResponse,
+  RequirementCreatePayload,
   RequirementRecord,
   RequirementUpdatePayload,
 } from '../types/project';
@@ -117,6 +118,20 @@ export const api = {
       accessToken
     ),
 
+  createRequirement: (
+    projectId: string,
+    payload: RequirementCreatePayload,
+    accessToken: string
+  ) =>
+    requestJson<RequirementRecord>(
+      `/api/v1/projects/${projectId}/requirements`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      accessToken
+    ),
+
   updateRequirement: (
     projectId: string,
     requirementId: string,
@@ -209,19 +224,27 @@ export const api = {
       accessToken
     ),
 
-  exportBriefPdf: async (projectId: string, accessToken: string): Promise<{ blob: Blob; filename: string }> => {
-    const response = await fetch(`${API_BASE_URL}/api/v1/projects/${projectId}/export`, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    });
+  exportBrief: async (
+    projectId: string,
+    format: 'pdf' | 'markdown',
+    accessToken: string
+  ): Promise<{ blob: Blob; filename: string }> => {
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/projects/${projectId}/export?format=${format}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      }
+    );
     if (!response.ok) {
-      throw new Error(`PDF export failed with status ${response.status}`);
+      throw new Error(`Export failed with status ${response.status}`);
     }
     const disposition = response.headers.get('Content-Disposition') || '';
     const match = disposition.match(/filename="?([^"]+)"?/i);
-    const filename = match?.[1] || `sitepilot-brief-${projectId.slice(0, 8)}.pdf`;
+    const ext = format === 'markdown' ? 'md' : 'pdf';
+    const filename = match?.[1] || `rightclick-ai-brief-${projectId.slice(0, 8)}.${ext}`;
     const blob = await response.blob();
     return { blob, filename };
   },

@@ -159,6 +159,32 @@ def test_end_to_end_brief_generation_editing_versioning_and_pdf_export(test_app)
     assert pdf_resp.content.startswith(b"%PDF-")
     assert len(pdf_resp.content) > 1000
 
+    # 3b. Export Markdown brief (Section 9.1)
+    md_resp = run_request(test_app, "GET", f"/api/v1/projects/{project_id}/export?format=markdown")
+    assert md_resp.status_code == 200
+    assert "text/markdown" in md_resp.headers["content-type"]
+    assert "Right Click AI" in md_resp.text
+    assert "Confirmed Scope" in md_resp.text
+
+    # 3c. Manual requirement addition (Section 15 risk mitigation)
+    manual_resp = run_request(
+        test_app,
+        "POST",
+        f"/api/v1/projects/{project_id}/requirements",
+        json={
+            "item": "WhatsApp enquiry link",
+            "category": "functional",
+            "status": "confirmed",
+            "priority": "medium",
+            "explanation": "Requested during discovery follow-up call.",
+            "source_note": "Client confirmed WhatsApp button on call.",
+        },
+    )
+    assert manual_resp.status_code == 201
+    manual_req = manual_resp.json()
+    assert manual_req["category"] == "functional"
+    assert any(ev["source_type"] == "human_review" for ev in manual_req["evidence_items"])
+
     # 4. Regenerate creates v2 while preserving v1 in version history
     v2_resp = run_request(test_app, "POST", f"/api/v1/projects/{project_id}/brief")
     assert v2_resp.status_code == 201

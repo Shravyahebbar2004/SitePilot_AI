@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.models.entities import Evidence, Project, Requirement
 from app.schemas.analysis import (
     ClassificationCounts,
+    RequirementCreateRequest,
     RequirementUpdateRequest,
     ValidationWarning,
 )
@@ -110,6 +111,52 @@ class RequirementService:
             )
         )
         return db.scalars(stmt).first()
+
+    @staticmethod
+    def create_manual_requirement(
+        db: Session,
+        project_id: UUID,
+        payload: RequirementCreateRequest,
+        reviewer_email: str | None = None,
+    ) -> Requirement:
+        req = Requirement(
+            project_id=project_id,
+            item=payload.item.strip(),
+            category=payload.category,
+            status=payload.status,
+            explanation=payload.explanation.strip(),
+            priority=payload.priority,
+        )
+        db.add(req)
+        db.flush()
+
+        if payload.source_note and payload.source_note.strip():
+            note_text = payload.source_note.strip()
+        elif payload.status == "confirmed":
+            note_text = "Added manually and confirmed by Right Click team member."
+        else:
+            note_text = None
+
+        if note_text:
+            reviewer_label = f"Human review ({reviewer_email})" if reviewer_email else "Human review"
+            db.add(
+                Evidence(
+                    requirement_id=req.requirement_id,
+                    source_type="human_review",
+                    source_text=note_text,
+                    source_reference=reviewer_label,
+                    is_verified=True,
+                )
+            )
+
+        db.commit()
+        refreshed = RequirementService.get_requirement(
+            db=db,
+            project_id=project_id,
+            requirement_id=req.requirement_id,
+        )
+        assert refreshed is not None
+        return refreshed
 
     @staticmethod
     def update_requirement(

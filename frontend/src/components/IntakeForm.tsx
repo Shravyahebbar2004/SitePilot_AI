@@ -4,10 +4,10 @@ import type { ProjectCreatePayload } from '../types/project';
 
 const WEBSITE_CATEGORIES = [
   { value: '', label: 'Auto-detect / Not sure yet' },
-  { value: 'business_portfolio', label: 'Business / Portfolio website' },
-  { value: 'restaurant', label: 'Restaurant / Cafe' },
-  { value: 'salon_service', label: 'Salon / Service business' },
-  { value: 'catalogue_ecommerce', label: 'Product catalogue / E-commerce' },
+  { value: 'business_portfolio', label: 'Business / Portfolio' },
+  { value: 'restaurant', label: 'Restaurant / Hospitality' },
+  { value: 'salon_service', label: 'Service / Booking' },
+  { value: 'catalogue_ecommerce', label: 'Product Catalogue / E-Commerce' },
 ];
 
 const SAMPLE_REQUESTS = [
@@ -162,7 +162,7 @@ export function IntakeForm({ onCreateProject }: IntakeFormProps) {
 
           <div>
             <label htmlFor="business-type" className="block text-sm font-medium text-slate-700">
-              Website context <span className="font-normal text-slate-400">(optional)</span>
+              Website archetype <span className="font-normal text-slate-400">(optional)</span>
             </label>
             <select
               id="business-type"

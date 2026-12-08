@@ -1,12 +1,14 @@
 import re
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.analysis import (
     AnalysisResponse,
+    RequirementCreateRequest,
     RequirementResponse,
     RequirementUpdateRequest,
 )
@@ -185,6 +187,37 @@ def get_project_requirements(
         validation_warnings=warnings,
         metadata=None,
     )
+
+
+@router.post(
+    "/{project_id}/requirements",
+    response_model=RequirementResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_project_requirement(
+    project_id: UUID,
+    payload: RequirementCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+) -> RequirementResponse:
+    project = ProjectService.get_project(
+        db=db,
+        user_id=current_user.user_id,
+        project_id=project_id,
+    )
+    if project is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project not found or you do not have access to it.",
+        )
+
+    created = RequirementService.create_manual_requirement(
+        db=db,
+        project_id=project.project_id,
+        payload=payload,
+        reviewer_email=current_user.email,
+    )
+    return RequirementResponse.model_validate(created)
 
 
 @router.patch("/{project_id}/requirements/{requirement_id}", response_model=RequirementResponse)
@@ -390,8 +423,9 @@ def update_project_brief(
 
 
 @router.get("/{project_id}/export")
-def export_project_brief_pdf(
+def export_project_brief(
     project_id: UUID,
+    format: Literal["pdf", "markdown"] = Query(default="pdf"),
     db: Session = Depends(get_db),
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> Response:
@@ -409,13 +443,23 @@ def export_project_brief_pdf(
     versions = BriefService.list_brief_versions(db=db, project_id=project.project_id)
     brief = versions[0] if versions else BriefService.generate_brief_version(db=db, project=project)
 
-    pdf_bytes = BriefService.render_brief_pdf(project=project, brief=brief)
     safe_name = re.sub(
         r"[^a-zA-Z0-9_-]+",
         "-",
         (project.client.name if project.client else "website-project"),
     ).strip("-").lower() or "website-project"
-    filename = f"sitepilot-brief-{safe_name}-v{brief.version}.pdf"
+
+    if format == "markdown":
+        md_text = BriefService.render_brief_markdown(project=project, brief=brief)
+        filename = f"rightclick-ai-brief-{safe_name}-v{brief.version}.md"
+        return Response(
+            content=md_text.encode("utf-8"),
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    pdf_bytes = BriefService.render_brief_pdf(project=project, brief=brief)
+    filename = f"rightclick-ai-brief-{safe_name}-v{brief.version}.pdf"
 
     return Response(
         content=pdf_bytes,

@@ -58,7 +58,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
           <div className="lg:col-span-7">
             <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              Built by Team Right Click • AI-Assisted Discovery Platform
+              Team Right Click • Website Discovery &amp; Requirement Traceability Platform
             </div>
 
             <h1 className="mt-5 text-3xl font-bold tracking-tight text-[#0F1E3A] sm:text-4xl lg:text-[42px] lg:leading-[1.15]">
@@ -66,13 +66,15 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
             </h1>
 
             <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-600">
-              SitePilot AI bridges the gap between informal client messages and development-ready
-              project specs. Instead of guessing or hiding assumptions, it separates what the client{' '}
+              Right Click AI bridges the gap between informal client inquiries and development-ready
+              website specifications. It organizes requirements across{' '}
+              <strong className="font-semibold text-slate-800">four structured domains</strong>{' '}
+              (Functional, Technical, Design &amp; Content, and Business &amp; Timeline) and
+              separates what the client{' '}
               <strong className="font-semibold text-slate-800">explicitly stated</strong> from what
               remains <strong className="font-semibold text-slate-800">ambiguous</strong>,{' '}
               <strong className="font-semibold text-slate-800">missing</strong>, or{' '}
-              <strong className="font-semibold text-slate-800">potentially conflicting</strong> —
-              before estimation or development begins.
+              <strong className="font-semibold text-slate-800">potentially conflicting</strong>.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -107,7 +109,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 shadow-xs">
               <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                 <span className="text-xs font-bold tracking-wide text-slate-700 uppercase">
-                  How SitePilot AI Audits a Request
+                  How Right Click AI Audits a Request
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                   <ShieldCheck className="h-3 w-3" aria-hidden="true" />
