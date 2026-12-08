@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -182,8 +183,15 @@ class AIServiceAdapter:
             models_to_try.append(self.model)
 
         last_error: AIProviderError | None = None
-        async with httpx.AsyncClient(timeout=12.0) as client:
+        started_at = time.monotonic()
+        total_budget_seconds = 8.5
+
+        async with httpx.AsyncClient() as client:
             for idx, model_name in enumerate(models_to_try):
+                remaining = total_budget_seconds - (time.monotonic() - started_at)
+                if remaining < 1.5:
+                    break
+                attempt_timeout = min(7.5, remaining)
                 endpoint = (
                     f"https://generativelanguage.googleapis.com/v1beta/models/"
                     f"{model_name}:generateContent"
@@ -196,10 +204,11 @@ class AIServiceAdapter:
                             "x-goog-api-key": self.api_key,
                         },
                         json=request_body,
+                        timeout=attempt_timeout,
                     )
                 except httpx.TimeoutException as exc:
                     last_error = AIProviderError(
-                        "AI analysis timed out. Your original request is safely saved — please retry.",
+                        f"AI model ({model_name}) timed out. Your original request is safely saved — please retry.",
                         status_code=504,
                     )
                     if idx < len(models_to_try) - 1:

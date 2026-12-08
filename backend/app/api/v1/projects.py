@@ -123,38 +123,46 @@ async def analyze_project(
     except AIProviderError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
-    # Deterministic Validation & Assumption Guard + Context Gap Rules (Milestone 3)
-    validated = ValidationService.validate_and_enrich(
-        extraction=extraction,
-        original_request=project.original_request,
-        explicit_project_type=project.project_type,
-    )
+    try:
+        # Deterministic Validation & Assumption Guard + Context Gap Rules (Milestone 3)
+        validated = ValidationService.validate_and_enrich(
+            extraction=extraction,
+            original_request=project.original_request,
+            explicit_project_type=project.project_type,
+        )
 
-    saved_requirements, warnings = RequirementService.save_validated_requirements(
-        db=db,
-        project=project,
-        validated=validated,
-    )
-    # Generate targeted priority-ranked clarification questions tied to open items (Milestone 4)
-    ClarificationService.generate_questions_for_project(
-        db=db,
-        project_id=project.project_id,
-        requirements=saved_requirements,
-        preserve_answered=False,
-    )
-    counts = RequirementService.compute_counts(saved_requirements)
+        saved_requirements, warnings = RequirementService.save_validated_requirements(
+            db=db,
+            project=project,
+            validated=validated,
+        )
+        # Generate targeted priority-ranked clarification questions tied to open items (Milestone 4)
+        ClarificationService.generate_questions_for_project(
+            db=db,
+            project_id=project.project_id,
+            requirements=saved_requirements,
+            preserve_answered=False,
+        )
+        counts = RequirementService.compute_counts(saved_requirements)
 
-    return AnalysisResponse(
-        project_id=project.project_id,
-        project_type=project.project_type,
-        project_type_label=validated.project_type_label,
-        stated_objective=validated.stated_objective,
-        status=project.status,
-        counts=counts,
-        requirements=[RequirementResponse.model_validate(req) for req in saved_requirements],
-        validation_warnings=warnings,
-        metadata=metadata,
-    )
+        return AnalysisResponse(
+            project_id=project.project_id,
+            project_type=project.project_type,
+            project_type_label=validated.project_type_label,
+            stated_objective=validated.stated_objective,
+            status=project.status,
+            counts=counts,
+            requirements=[RequirementResponse.model_validate(req) for req in saved_requirements],
+            validation_warnings=warnings,
+            metadata=metadata,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Analysis persistence error ({exc.__class__.__name__}): {str(exc)[:260]}",
+        ) from exc
 
 
 @router.get("/{project_id}/requirements", response_model=AnalysisResponse)
