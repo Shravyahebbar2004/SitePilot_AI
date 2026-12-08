@@ -184,14 +184,14 @@ class AIServiceAdapter:
 
         last_error: AIProviderError | None = None
         started_at = time.monotonic()
-        total_budget_seconds = 8.5
+        total_budget_seconds = 6.5
 
         async with httpx.AsyncClient() as client:
             for idx, model_name in enumerate(models_to_try):
                 remaining = total_budget_seconds - (time.monotonic() - started_at)
                 if remaining < 1.5:
                     break
-                attempt_timeout = min(7.5, remaining)
+                attempt_timeout = min(6.0, remaining)
                 endpoint = (
                     f"https://generativelanguage.googleapis.com/v1beta/models/"
                     f"{model_name}:generateContent"

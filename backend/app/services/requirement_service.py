@@ -1,4 +1,5 @@
-from uuid import UUID
+from datetime import datetime, timezone
+from uuid import UUID, uuid4
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
@@ -31,42 +32,63 @@ class RequirementService:
         db: Session,
         project: Project,
         validated: ValidationPipelineResult,
+        commit: bool = True,
     ) -> tuple[list[Requirement], list[ValidationWarning]]:
-        # Replace previous extraction candidates cleanly while keeping original_request immutable.
+        # Replace previous extraction candidates in ONE batch (no per-row flushes)
+        # so cross-region serverless latency stays minimal.
         db.execute(delete(Requirement).where(Requirement.project_id == project.project_id))
-        db.flush()
 
         if not project.project_type or project.project_type == "other":
             project.project_type = validated.project_type
         project.status = "analyzed"
 
+        now = datetime.now(timezone.utc)
         item_to_id: dict[str, UUID] = {}
+        created_requirements: list[Requirement] = []
+
         for candidate in validated.requirements:
+            req_id = uuid4()
             req = Requirement(
+                requirement_id=req_id,
                 project_id=project.project_id,
                 item=candidate.item,
                 category=candidate.category,
                 status=candidate.status,
                 explanation=candidate.explanation,
                 priority=candidate.priority,
+                created_at=now,
             )
-            db.add(req)
-            db.flush()
-            item_to_id[candidate.item] = req.requirement_id
-
+            ev_objects: list[Evidence] = []
             for ev in candidate.evidence_items:
-                db.add(
+                ev_objects.append(
                     Evidence(
-                        requirement_id=req.requirement_id,
+                        evidence_id=uuid4(),
+                        requirement_id=req_id,
                         source_type=ev.source_type,
                         source_text=ev.source_text,
                         source_reference=ev.source_reference,
                         is_verified=ev.is_verified,
+                        created_at=now,
                     )
                 )
+            req.evidence_items = ev_objects
+            db.add(req)
+            item_to_id[candidate.item] = req_id
+            created_requirements.append(req)
 
-        db.commit()
-        saved = RequirementService.list_requirements(db=db, project_id=project.project_id)
+        if commit:
+            db.commit()
+        else:
+            # Flush requirements + evidence in one batch before inserting FK-linked questions
+            db.flush()
+
+        created_requirements.sort(
+            key=lambda r: (
+                STATUS_ORDER.get(r.status, 99),
+                PRIORITY_ORDER.get(r.priority, 99),
+                r.created_at,
+            )
+        )
 
         attached_warnings = [
             ValidationWarning(
@@ -77,7 +99,7 @@ class RequirementService:
             )
             for w in validated.warnings
         ]
-        return saved, attached_warnings
+        return created_requirements, attached_warnings
 
     @staticmethod
     def list_requirements(db: Session, project_id: UUID) -> list[Requirement]:

@@ -95,6 +95,7 @@ class ClarificationService:
         project_id: UUID,
         requirements: list[Requirement],
         preserve_answered: bool = True,
+        return_list: bool = True,
     ) -> list[Question]:
         if preserve_answered:
             # Remove only open/unanswered questions before regenerating
@@ -111,10 +112,8 @@ class ClarificationService:
                         answered_req_ids.add(q.related_requirement_id)
                 else:
                     db.delete(q)
-            db.flush()
         else:
             db.execute(delete(Question).where(Question.project_id == project_id))
-            db.flush()
             answered_req_ids = set()
 
         open_requirements = [
@@ -139,23 +138,26 @@ class ClarificationService:
         )
 
         seen_texts: set[str] = set()
+        new_questions: list[Question] = []
         for req in open_requirements[:MAX_GENERATED_QUESTIONS]:
             q_text = _draft_plain_language_question(req)
             norm = q_text.lower().strip()
             if norm in seen_texts:
                 continue
             seen_texts.add(norm)
-            db.add(
-                Question(
-                    project_id=project_id,
-                    related_requirement_id=req.requirement_id,
-                    question_text=q_text,
-                    priority=req.priority,
-                    status="open",
-                )
+            q_obj = Question(
+                project_id=project_id,
+                related_requirement_id=req.requirement_id,
+                question_text=q_text,
+                priority=req.priority,
+                status="open",
             )
+            db.add(q_obj)
+            new_questions.append(q_obj)
 
         db.commit()
+        if not return_list:
+            return new_questions
         return ClarificationService.list_question_models(db=db, project_id=project_id)
 
     @staticmethod

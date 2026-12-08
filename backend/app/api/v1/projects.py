@@ -135,13 +135,15 @@ async def analyze_project(
             db=db,
             project=project,
             validated=validated,
+            commit=False,
         )
-        # Generate targeted priority-ranked clarification questions tied to open items (Milestone 4)
+        # Single atomic commit for requirements, evidence, and clarification questions
         ClarificationService.generate_questions_for_project(
             db=db,
             project_id=project.project_id,
             requirements=saved_requirements,
             preserve_answered=False,
+            return_list=False,
         )
         counts = RequirementService.compute_counts(saved_requirements)
 
