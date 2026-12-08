@@ -55,6 +55,13 @@ def create_app() -> FastAPI:
             content={"detail": str(exc)},
         )
 
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(_request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"detail": f"Server error ({exc.__class__.__name__}): {str(exc)[:240]}"},
+        )
+
     app.include_router(api_router)
 
     @app.get("/")
