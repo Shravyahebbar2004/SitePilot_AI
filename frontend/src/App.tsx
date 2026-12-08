@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { AlertCircle, CheckCircle2, Cpu, Database, Server } from 'lucide-react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { AuthPanel } from './components/AuthPanel';
 import { IntakeForm } from './components/IntakeForm';
+import { LandingPage } from './components/LandingPage';
 import { Navbar, type ActiveTab } from './components/Navbar';
 import { ProjectList } from './components/ProjectList';
 import { api } from './lib/api';
@@ -10,7 +11,6 @@ import { supabase } from './lib/supabase';
 import type {
   AnalysisResponse,
   BriefUpdatePayload,
-  HealthResponse,
   ProjectBriefStateResponse,
   ProjectCreatePayload,
   ProjectRecord,
@@ -20,12 +20,13 @@ import type {
   RequirementUpdatePayload,
 } from './types/project';
 
+type PublicView = 'landing' | 'signin' | 'signup';
+
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [publicView, setPublicView] = useState<PublicView>('landing');
   const [activeTab, setActiveTab] = useState<ActiveTab>('intake');
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [healthError, setHealthError] = useState<string | null>(null);
 
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [selectedProject, setSelectedProject] = useState<ProjectRecord | null>(null);
@@ -48,17 +49,6 @@ export function App() {
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
-
-  const checkHealth = useCallback(async () => {
-    try {
-      const result = await api.getHealth();
-      setHealth(result);
-      setHealthError(null);
-    } catch (err) {
-      setHealth(null);
-      setHealthError(err instanceof Error ? err.message : 'Backend API unreachable');
-    }
-  }, []);
 
   const loadProjectRequirements = useCallback(
     async (projectId: string, accessToken: string) => {
@@ -121,10 +111,6 @@ export function App() {
       setLoadingProjects(false);
     }
   }, []);
-
-  useEffect(() => {
-    void checkHealth();
-  }, [checkHealth]);
 
   useEffect(() => {
     if (!supabase) {
@@ -424,6 +410,7 @@ export function App() {
     setBannerMessage(null);
     setBannerError(null);
     setAnalysisError(null);
+    setPublicView('landing');
   };
 
   return (
@@ -434,69 +421,17 @@ export function App() {
         userEmail={session?.user?.email ?? null}
         projectCount={projects.length}
         onSignOut={handleSignOut}
+        onOpenAuth={(mode) => setPublicView(mode)}
+        onLogoClick={() => {
+          if (session) {
+            setActiveTab('intake');
+          } else {
+            setPublicView('landing');
+          }
+        }}
       />
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        {/* Live System Status Strip */}
-        <div
-          aria-label="System connection status"
-          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs shadow-xs"
-        >
-          <div className="flex flex-wrap items-center gap-4">
-            <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-              <Server className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-              Backend API:{' '}
-              {health ? (
-                <span className="inline-flex items-center gap-1 text-emerald-700">
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Online
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-red-700">
-                  <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  {healthError || 'Offline'}
-                </span>
-              )}
-            </span>
-
-            <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-              <Database className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-              Supabase DB:{' '}
-              {health?.database === 'connected' ? (
-                <span className="inline-flex items-center gap-1 text-emerald-700">
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Connected
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-amber-700">
-                  <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  {health?.database_detail || 'Not connected'}
-                </span>
-              )}
-            </span>
-
-            <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-              <Cpu className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-              Gemini AI:{' '}
-              {health?.ai_configured ? (
-                <span className="inline-flex items-center gap-1 text-emerald-700">
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Ready
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-amber-700">
-                  <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  Key not set
-                </span>
-              )}
-            </span>
-          </div>
-
-          <span className="rounded bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
-            MVP Ready • Right Click
-          </span>
-        </div>
-
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         {bannerMessage && (
           <div
             role="status"
@@ -518,9 +453,16 @@ export function App() {
         )}
 
         {!authReady ? (
-          <div className="py-16 text-center text-sm text-slate-500">Checking session...</div>
+          <div className="py-16 text-center text-sm text-slate-500">Loading workspace...</div>
         ) : !session ? (
-          <AuthPanel />
+          publicView === 'landing' ? (
+            <LandingPage onOpenAuth={(mode) => setPublicView(mode)} />
+          ) : (
+            <AuthPanel
+              initialMode={publicView}
+              onBack={() => setPublicView('landing')}
+            />
+          )
         ) : activeTab === 'intake' ? (
           <IntakeForm onCreateProject={handleCreateProject} />
         ) : activeTab === 'projects' ? (

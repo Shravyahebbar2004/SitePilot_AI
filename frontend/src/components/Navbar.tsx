@@ -1,4 +1,12 @@
-import { Compass, FolderKanban, HelpCircle, LogOut, PlusCircle } from 'lucide-react';
+import {
+  Compass,
+  FolderKanban,
+  HelpCircle,
+  LogIn,
+  LogOut,
+  PlusCircle,
+  UserPlus,
+} from 'lucide-react';
 
 export type ActiveTab = 'intake' | 'projects' | 'help';
 
@@ -8,6 +16,8 @@ interface NavbarProps {
   userEmail: string | null;
   projectCount: number;
   onSignOut: () => void;
+  onOpenAuth: (mode: 'signin' | 'signup') => void;
+  onLogoClick: () => void;
 }
 
 export function Navbar({
@@ -16,11 +26,17 @@ export function Navbar({
   userEmail,
   projectCount,
   onSignOut,
+  onOpenAuth,
+  onLogoClick,
 }: NavbarProps) {
   return (
     <header className="bg-[#0F1E3A] text-white shadow-sm">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-        <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onLogoClick}
+          className="flex items-center gap-3 text-left transition hover:opacity-90"
+        >
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white">
             <Compass className="h-5 w-5" aria-hidden="true" />
           </div>
@@ -35,9 +51,9 @@ export function Navbar({
               Intelligent Website Planning &amp; Client Onboarding
             </p>
           </div>
-        </div>
+        </button>
 
-        {userEmail && (
+        {userEmail ? (
           <nav aria-label="Primary navigation" className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -97,6 +113,25 @@ export function Navbar({
               </button>
             </div>
           </nav>
+        ) : (
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => onOpenAuth('signin')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 px-3.5 py-1.5 text-sm font-medium text-white transition hover:bg-white/10"
+            >
+              <LogIn className="h-4 w-4" aria-hidden="true" />
+              Log in
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenAuth('signup')}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-sm font-semibold text-white transition hover:bg-blue-500"
+            >
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              Sign up
+            </button>
+          </div>
         )}
       </div>
     </header>

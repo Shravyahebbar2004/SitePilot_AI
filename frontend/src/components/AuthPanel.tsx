@@ -1,14 +1,25 @@
-import { useState, type FormEvent } from 'react';
-import { AlertCircle, CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
-export function AuthPanel() {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+interface AuthPanelProps {
+  initialMode?: 'signin' | 'signup';
+  onBack?: () => void;
+}
+
+export function AuthPanel({ initialMode = 'signin', onBack }: AuthPanelProps) {
+  const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMode(initialMode);
+    setError(null);
+    setNotice(null);
+  }, [initialMode]);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -16,7 +27,7 @@ export function AuthPanel() {
     setNotice(null);
 
     if (!supabase) {
-      setError('Supabase environment variables are missing in frontend/.env.');
+      setError('Supabase environment variables are missing in frontend configuration.');
       return;
     }
 
@@ -53,7 +64,18 @@ export function AuthPanel() {
   };
 
   return (
-    <div className="mx-auto max-w-md">
+    <div className="mx-auto max-w-md py-4">
+      {onBack && (
+        <button
+          type="button"
+          onClick={onBack}
+          className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition hover:text-slate-900"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to home
+        </button>
+      )}
+
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="mb-6">
           <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
@@ -61,7 +83,7 @@ export function AuthPanel() {
             Right Click Team Workspace
           </div>
           <h1 className="text-xl font-bold text-slate-900">
-            {mode === 'signin' ? 'Sign in to SitePilot AI' : 'Create a team account'}
+            {mode === 'signin' ? 'Log in to SitePilot AI' : 'Create a team account'}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             Project records are protected by Supabase Authentication and Row Level Security.
@@ -77,10 +99,9 @@ export function AuthPanel() {
             <div>
               <p className="font-semibold">Supabase credentials needed</p>
               <p className="mt-0.5 text-xs text-amber-800">
-                Copy <code className="rounded bg-amber-100 px-1">frontend/.env.example</code> to{' '}
-                <code className="rounded bg-amber-100 px-1">frontend/.env</code> and add your{' '}
-                <code className="rounded bg-amber-100 px-1">VITE_SUPABASE_URL</code> and{' '}
-                <code className="rounded bg-amber-100 px-1">VITE_SUPABASE_ANON_KEY</code>.
+                Configure <code className="rounded bg-amber-100 px-1">VITE_SUPABASE_URL</code> and{' '}
+                <code className="rounded bg-amber-100 px-1">VITE_SUPABASE_ANON_KEY</code> in your
+                environment settings.
               </p>
             </div>
           </div>
@@ -148,11 +169,11 @@ export function AuthPanel() {
             <Lock className="h-4 w-4" aria-hidden="true" />
             {submitting
               ? mode === 'signin'
-                ? 'Signing in...'
+                ? 'Logging in...'
                 : 'Creating account...'
               : mode === 'signin'
-                ? 'Sign in'
-                : 'Create account'}
+                ? 'Log in'
+                : 'Sign up'}
           </button>
         </form>
 
@@ -184,7 +205,7 @@ export function AuthPanel() {
                 }}
                 className="font-semibold text-blue-600 hover:text-blue-700"
               >
-                Sign in
+                Log in
               </button>
             </>
           )}

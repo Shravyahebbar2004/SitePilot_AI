@@ -38,19 +38,29 @@ async function requestJson<T>(
     headers,
   });
 
+  const contentType = response.headers.get('content-type') || '';
+
   if (!response.ok) {
     let detail = `Request failed with status ${response.status}`;
-    try {
-      const errBody = await response.json();
-      if (typeof errBody?.detail === 'string') {
-        detail = errBody.detail;
-      } else if (Array.isArray(errBody?.detail) && errBody.detail[0]?.msg) {
-        detail = errBody.detail[0].msg;
+    if (contentType.includes('application/json')) {
+      try {
+        const errBody = await response.json();
+        if (typeof errBody?.detail === 'string') {
+          detail = errBody.detail;
+        } else if (Array.isArray(errBody?.detail) && errBody.detail[0]?.msg) {
+          detail = errBody.detail[0].msg;
+        }
+      } catch {
+        // Keep fallback message
       }
-    } catch {
-      // Keep fallback message when body is not JSON
     }
     throw new Error(detail);
+  }
+
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      'Unable to reach the SitePilot AI backend API. Check that VITE_API_BASE_URL points to your live backend URL.'
+    );
   }
 
   return (await response.json()) as T;
