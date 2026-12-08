@@ -113,8 +113,10 @@ class AIServiceAdapter:
 
     def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
         settings = get_settings()
-        self.api_key = api_key if api_key is not None else settings.gemini_api_key
-        self.model = model if model is not None else settings.gemini_model
+        raw_key = api_key if api_key is not None else settings.gemini_api_key
+        raw_model = model if model is not None else settings.gemini_model
+        self.api_key = (raw_key or "").strip().strip('"').strip("'")
+        self.model = (raw_model or "gemini-3.1-flash-lite").strip().strip('"').strip("'")
 
     def _build_user_prompt(
         self,

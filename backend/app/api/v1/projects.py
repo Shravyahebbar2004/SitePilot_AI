@@ -122,6 +122,11 @@ async def analyze_project(
         )
     except AIProviderError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"AI adapter error ({exc.__class__.__name__}): {str(exc)[:260]}",
+        ) from exc
 
     try:
         # Deterministic Validation & Assumption Guard + Context Gap Rules (Milestone 3)
