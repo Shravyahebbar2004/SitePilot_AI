@@ -364,6 +364,7 @@ export function ProjectList({
                 ) : subTab === 'clarification' ? (
                   <ClarificationWorkspace
                     projectTitle={selectedProject.client?.name || 'Website Project'}
+                    clientContact={selectedProject.client?.contact}
                     questionsData={selectedQuestions}
                     loading={loadingQuestions}
                     revalidating={revalidating}

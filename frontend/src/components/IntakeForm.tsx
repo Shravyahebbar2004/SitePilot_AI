@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { AlertCircle, ArrowRight, FileText, Loader2, Lock, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { AlertCircle, ArrowRight, FileText, Loader2, Lock, Mic, MicOff, Sparkles } from 'lucide-react';
 import type { ProjectCreatePayload } from '../types/project';
 
 const WEBSITE_CATEGORIES = [
@@ -37,6 +37,36 @@ const SAMPLE_REQUESTS = [
   },
 ];
 
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  0: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionLike {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+interface SpeechWindow extends Window {
+  SpeechRecognition?: new () => SpeechRecognitionLike;
+  webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+}
+
 interface IntakeFormProps {
   onCreateProject: (
     payload: ProjectCreatePayload,
@@ -52,10 +82,82 @@ export function IntakeForm({ onCreateProject }: IntakeFormProps) {
   const [submittingMode, setSubmittingMode] = useState<'analyze' | 'draft' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Voice-to-text dictation (Web Speech API)
+  const [isListening, setIsListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  const speechSupported =
+    typeof window !== 'undefined' &&
+    Boolean((window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+    };
+  }, []);
+
+  const toggleVoiceDictation = () => {
+    setVoiceNote(null);
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    const speechWin = window as SpeechWindow;
+    const SpeechCtor = speechWin.SpeechRecognition || speechWin.webkitSpeechRecognition;
+    if (!SpeechCtor) {
+      setVoiceNote('Voice dictation is supported in Chrome and Edge browsers.');
+      return;
+    }
+
+    const recognition = new SpeechCtor();
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.lang = 'en-US';
+
+    recognition.onresult = (event) => {
+      let transcript = '';
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        if (event.results[i].isFinal) {
+          transcript += `${event.results[i][0].transcript.trim()} `;
+        }
+      }
+      if (transcript.trim()) {
+        setOriginalRequest((prev) =>
+          prev.trim() ? `${prev.trim()} ${transcript.trim()}` : transcript.trim()
+        );
+      }
+    };
+
+    recognition.onerror = (event) => {
+      setIsListening(false);
+      if (event.error === 'not-allowed') {
+        setVoiceNote('Microphone access was blocked. Allow microphone permission to dictate.');
+      } else if (event.error !== 'aborted') {
+        setVoiceNote(`Voice dictation stopped (${event.error}).`);
+      }
+    };
+
+    recognition.onend = () => {
+      setIsListening(false);
+    };
+
+    recognitionRef.current = recognition;
+    recognition.start();
+    setIsListening(true);
+  };
+
   const submitForm = async (runAnalysis: boolean) => {
     setError(null);
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+    }
+
     if (!originalRequest.trim()) {
-      setError("Please paste or enter the client's original website request.");
+      setError("Please paste or dictate the client's original website request.");
       return;
     }
 
@@ -102,16 +204,14 @@ export function IntakeForm({ onCreateProject }: IntakeFormProps) {
           Turn your website idea into a clear project brief
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Paste the client&apos;s informal message below. Business details are optional; the exact
-          original wording is preserved immutably before AI extraction begins.
+          Paste or dictate the client&apos;s informal message below. Business details are optional;
+          the exact original wording is preserved immutably before AI extraction begins.
         </p>
       </div>
 
-      {/* Quick Scenario Examples from Section 13 */}
+      {/* Quick Scenario Examples */}
       <div className="mb-5">
-        <p className="mb-2 text-xs font-medium text-slate-500">
-          Try a sample client request:
-        </p>
+        <p className="mb-2 text-xs font-medium text-slate-500">Try a sample client request:</p>
         <div className="flex flex-wrap gap-2">
           {SAMPLE_REQUESTS.map((sample) => (
             <button
@@ -181,7 +281,7 @@ export function IntakeForm({ onCreateProject }: IntakeFormProps) {
 
           <div>
             <label htmlFor="client-contact" className="block text-sm font-medium text-slate-700">
-              Client contact <span className="font-normal text-slate-400">(optional)</span>
+              Client contact <span className="font-normal text-slate-400">(email or WhatsApp)</span>
             </label>
             <input
               id="client-contact"
@@ -190,24 +290,56 @@ export function IntakeForm({ onCreateProject }: IntakeFormProps) {
               disabled={isSubmitting}
               value={contact}
               onChange={(e) => setContact(e.target.value)}
-              placeholder="Email or phone"
+              placeholder="client@bakery.com or +91..."
               className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 disabled:bg-slate-50"
             />
           </div>
         </div>
 
         <div>
-          <div className="flex items-center justify-between">
-            <label
-              htmlFor="original-request"
-              className="block text-sm font-medium text-slate-700"
-            >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="original-request" className="block text-sm font-medium text-slate-700">
               Client&apos;s original request <span className="text-red-600">*</span>
             </label>
-            <span className="text-xs text-slate-500">
-              {originalRequest.length.toLocaleString()} / 15,000 chars
-            </span>
+            <div className="flex items-center gap-3">
+              {speechSupported && (
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={toggleVoiceDictation}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                    isListening
+                      ? 'border-red-300 bg-red-50 text-red-700'
+                      : 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
+                  }`}
+                >
+                  {isListening ? (
+                    <>
+                      <MicOff className="h-3.5 w-3.5 animate-pulse" aria-hidden="true" />
+                      Stop dictation
+                    </>
+                  ) : (
+                    <>
+                      <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                      Voice dictate
+                    </>
+                  )}
+                </button>
+              )}
+              <span className="text-xs text-slate-500">
+                {originalRequest.length.toLocaleString()} / 15,000 chars
+              </span>
+            </div>
           </div>
+
+          {isListening && (
+            <p role="status" className="mt-1.5 text-xs font-medium text-red-700">
+              Listening... speak the client&apos;s website request clearly; pauses append to the box
+              below.
+            </p>
+          )}
+          {voiceNote && <p className="mt-1.5 text-xs text-amber-700">{voiceNote}</p>}
+
           <textarea
             id="original-request"
             required
@@ -216,7 +348,7 @@ export function IntakeForm({ onCreateProject }: IntakeFormProps) {
             disabled={isSubmitting}
             value={originalRequest}
             onChange={(e) => setOriginalRequest(e.target.value)}
-            placeholder="Paste the client's original request here... e.g., I own a clothing store and want a modern website to display my products so customers can contact us easily."
+            placeholder="Paste or voice-dictate the client's original request here... e.g., I own a clothing store and want a modern website to display my products so customers can contact us easily."
             className="mt-1.5 block w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-blue-600 disabled:bg-slate-50"
           />
         </div>

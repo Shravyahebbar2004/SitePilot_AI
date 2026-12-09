@@ -236,9 +236,40 @@ export function BriefEditor({
   }
 
   const approvalInfo = APPROVAL_META[latest.approval_status];
+  const confirmedCount = activeContent.confirmed_scope.length;
+  const pendingCount = activeContent.to_be_confirmed.length;
+  const highBlockers = activeContent.to_be_confirmed.filter((p) => p.priority === 'high').length;
+  const totalScopeItems = confirmedCount + pendingCount;
+  const readinessPct =
+    totalScopeItems > 0 ? Math.round((confirmedCount / totalScopeItems) * 100) : 0;
 
   return (
     <div className="space-y-5">
+      {/* Scope Readiness Meter */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-bold text-slate-900">
+            Scope Readiness Score: {readinessPct}%
+          </span>
+          <span className="text-slate-600">
+            {confirmedCount} confirmed • {pendingCount} open decision
+            {pendingCount === 1 ? '' : 's'}
+            {highBlockers > 0 ? ` (${highBlockers} high-priority blocker${highBlockers === 1 ? '' : 's'})` : ''}
+          </span>
+        </div>
+        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+          <div
+            className={`h-full rounded-full transition-all ${
+              readinessPct >= 80
+                ? 'bg-emerald-500'
+                : readinessPct >= 45
+                  ? 'bg-amber-500'
+                  : 'bg-rose-500'
+            }`}
+            style={{ width: `${readinessPct}%` }}
+          />
+        </div>
+      </div>
       {/* Header & Version Controls */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
